@@ -64,6 +64,24 @@ export const SUPPORTED_LANGUAGES: readonly LanguageDefinition[] = [
 ];
 
 /**
+ * The set of supported language codes (without the fallback `string` union),
+ * used to validate user-provided language values before they are used to
+ * construct file paths for dynamic imports.
+ */
+export const SUPPORTED_LANGUAGE_CODES: readonly string[] =
+  SUPPORTED_LANGUAGES.map((l) => l.code);
+
+/**
+ * Returns true if `lang` is one of the explicitly supported language codes.
+ * This guards against path-traversal via user-controlled language settings
+ * (e.g. `QWEN_CODE_LANG=../../../etc/passwd`) that would otherwise be
+ * interpolated into a dynamic import path.
+ */
+export function isSupportedLanguageCode(lang: string): boolean {
+  return SUPPORTED_LANGUAGE_CODES.includes(lang);
+}
+
+/**
  * Maps a locale code to its English language name.
  * Used for LLM output language instructions.
  */

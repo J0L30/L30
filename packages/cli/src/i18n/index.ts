@@ -13,6 +13,7 @@ import {
   type SupportedLanguage,
   SUPPORTED_LANGUAGES,
   getLanguageNameFromLocale,
+  isSupportedLanguageCode,
 } from './languages.js';
 
 export type { SupportedLanguage };
@@ -193,7 +194,20 @@ function interpolate(
 
 // Language setting helpers
 function resolveLanguage(lang: SupportedLanguage | 'auto'): SupportedLanguage {
-  return lang === 'auto' ? detectSystemLanguage() : lang;
+  if (lang === 'auto') {
+    return detectSystemLanguage();
+  }
+  // Guard against user-controlled / configured language values that are not
+  // explicitly supported. An unsupported value (e.g. a path-traversal attempt
+  // like "../../../etc/passwd") would otherwise be interpolated into the
+  // dynamic import path in getLocalePath(). Fall back to English.
+  if (!isSupportedLanguageCode(lang)) {
+    writeStderrLine(
+      `Unsupported language '${lang}'. Falling back to 'en'.`,
+    );
+    return 'en';
+  }
+  return lang;
 }
 
 // Public API
