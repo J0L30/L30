@@ -158,6 +158,25 @@ describe('GrepTool', () => {
       );
     });
 
+    it('should reject patterns with catastrophic backtracking (ReDoS)', () => {
+      const params: GrepToolParams = { pattern: '(a+)+$' };
+      expect(grepTool.validateToolParams(params)).toContain(
+        'potentially unsafe',
+      );
+    });
+
+    it('should reject nested quantifier groups', () => {
+      const params: GrepToolParams = { pattern: '(a+|b)+' };
+      expect(grepTool.validateToolParams(params)).toContain(
+        'potentially unsafe',
+      );
+    });
+
+    it('should accept safe alternation patterns', () => {
+      const params: GrepToolParams = { pattern: '(foo|bar)' };
+      expect(grepTool.validateToolParams(params)).toBeNull();
+    });
+
     it('should return error if path does not exist', () => {
       const params: GrepToolParams = { pattern: 'hello', path: 'nonexistent' };
       // Check for the core error message, as the full path might vary

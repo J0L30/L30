@@ -514,6 +514,32 @@ You are a helpful assistant.
     });
   });
 
+  describe('getSubagentPath', () => {
+    it('should reject names containing path separators or traversal segments', () => {
+      expect(() => manager.getSubagentPath('../evil', 'project')).toThrow(
+        SubagentError,
+      );
+      expect(() => manager.getSubagentPath('a/b', 'project')).toThrow(
+        SubagentError,
+      );
+      expect(() => manager.getSubagentPath('a\\b', 'project')).toThrow(
+        SubagentError,
+      );
+      expect(() => manager.getSubagentPath('..', 'project')).toThrow(
+        SubagentError,
+      );
+      expect(() => manager.getSubagentPath('..evil', 'project')).toThrow(
+        SubagentError,
+      );
+    });
+
+    it('should return a path inside the agents directory for valid names', () => {
+      expect(manager.getSubagentPath('test-agent', 'project')).toBe(
+        path.normalize('/test/project/.qwen/agents/test-agent.md'),
+      );
+    });
+  });
+
   describe('loadSubagent', () => {
     it('should load subagent from project level first', async () => {
       // eslint-disable-next-line @typescript-eslint/no-explicit-any
