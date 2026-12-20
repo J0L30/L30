@@ -408,8 +408,13 @@ class Session {
   private handleInterrupt(): void {
     debugLogger.info('[Session] Interrupt requested');
     this.abortController.abort();
-    // Do not create a new AbortController to prevent listener leaks.
-    // Subsequent queries will check signal.aborted and fail immediately.
+    // Replace the aborted controller with a fresh one so subsequent queries
+    // are not permanently blocked by signal.aborted being true. Update the
+    // control context if it exists so controllers observe the new signal.
+    this.abortController = new AbortController();
+    if (this.controlContext) {
+      this.controlContext.abortSignal = this.abortController.signal;
+    }
   }
 
   private setupSignalHandlers(): void {
