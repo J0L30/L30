@@ -122,7 +122,7 @@ export function setupUnhandledRejectionHandler() {
 This is an unexpected error. Please file a bug report using the /bug tool.
 CRITICAL: Unhandled Promise Rejection!
 =========================================
-Reason: ${reason}${
+Reason: ${reason instanceof Error ? reason.message : String(reason)}${
       reason instanceof Error && reason.stack
         ? `
 Stack trace:
@@ -134,6 +134,14 @@ ${reason.stack}`
       unhandledRejectionOccurred = true;
       appEvents.emit(AppEvent.OpenDebugConsole);
     }
+    // Node.js suppresses the default crash behavior when an
+    // unhandledRejection handler is registered. Set a non-zero exit code and
+    // run cleanup so the process fails visibly instead of continuing in a
+    // potentially broken state or exiting 0.
+    process.exitCode = 1;
+    void runExitCleanup().catch(() => {
+      // Ignore cleanup errors during unhandled-rejection handling.
+    });
   });
 }
 
@@ -212,7 +220,6 @@ export async function startInteractiveUI(
 export async function main() {
   setupUnhandledRejectionHandler();
   const settings = loadSettings();
-  await cleanupCheckpoints();
 
   let argv = await parseArguments();
 
@@ -348,6 +355,11 @@ export async function main() {
   // We are now past the logic handling potentially launching a child process
   // to run Qwen Code. It is now safe to perform expensive initialization that
   // may have side effects.
+
+  // Clean up stale checkpoints only once we know we are actually running the
+  // app (not for --help/--version/invalid-arg early exits), so checkpoint
+  // history is not destroyed by side-effect-free invocations.
+  await cleanupCheckpoints();
 
   // Initialize output language file before config loads to ensure it's included in context
   initializeLlmOutputLanguage(settings.merged.general?.outputLanguage);

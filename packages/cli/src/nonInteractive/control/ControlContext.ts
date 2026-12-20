@@ -29,7 +29,7 @@ export interface IControlContext {
   readonly config: Config;
   readonly streamJson: StreamJsonOutputAdapter;
   readonly sessionId: string;
-  readonly abortSignal: AbortSignal;
+  abortSignal: AbortSignal;
   readonly debugMode: boolean;
 
   permissionMode: PermissionMode;
@@ -47,7 +47,7 @@ export class ControlContext implements IControlContext {
   readonly config: Config;
   readonly streamJson: StreamJsonOutputAdapter;
   readonly sessionId: string;
-  readonly abortSignal: AbortSignal;
+  abortSignal: AbortSignal;
   readonly debugMode: boolean;
 
   permissionMode: PermissionMode;

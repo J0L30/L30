@@ -24,6 +24,42 @@ import type { FileExclusions } from '../utils/ignorePatterns.js';
 import { ToolErrorType } from './tool-error.js';
 import { isCommandAvailable } from '../utils/shell-utils.js';
 
+/**
+ * Maximum time (ms) the JavaScript grep fallback is allowed to spend
+ * scanning a single file before aborting. Prevents a single pathological
+ * (e.g. ReDoS) pattern from blocking the event loop indefinitely.
+ */
+const JS_GREP_PER_FILE_TIMEOUT_MS = 5000;
+
+/**
+ * Heuristic check for regular expressions likely to cause catastrophic
+ * backtracking (ReDoS). Returns true if the pattern looks dangerous.
+ * Best-effort: flags nested quantifiers and adjacent quantifiers, which
+ * are the most common ReDoS classes (e.g. `(a+)+`, `a+a+`, `(a*)*`).
+ */
+function isPotentiallyReDoS(pattern: string): boolean {
+  // Strip escaped characters so `\*`, `\(` etc. don't false-positive.
+  const sanitized = pattern.replace(/\\([\\.*+?^${}()|[\]\\])/g, '$1');
+
+  // Nested quantifier: a quantified group whose inner content also
+  // contains a quantifier, e.g. (a+)+, (a*)*, ((a|b)+)+
+  const groupRe = /\(([^()]*)\)([*+?]|{\d+(?:,\d*)?})/g;
+  let match: RegExpExecArray | null;
+  while ((match = groupRe.exec(sanitized)) !== null) {
+    const inner = match[1];
+    if (/[*+?{|]/.test(inner)) {
+      return true;
+    }
+  }
+
+  // Adjacent quantifiers on atoms, e.g. a+a+, a*a*, (a+)(a+)
+  if (/[*+?{]+\s*[*+?{|(]/.test(sanitized)) {
+    return true;
+  }
+
+  return false;
+}
+
 // --- Interfaces ---
 
 /**
@@ -512,11 +548,29 @@ class GrepToolInvocation extends BaseToolInvocation<
       const allMatches: GrepMatch[] = [];
 
       for await (const filePath of filesIterator) {
+        if (options.signal?.aborted) {
+          break;
+        }
         const fileAbsolutePath = filePath as string;
         try {
           const content = await fsPromises.readFile(fileAbsolutePath, 'utf8');
           const lines = content.split(/\r?\n/);
-          lines.forEach((line, index) => {
+          const fileStartTime = Date.now();
+          for (let index = 0; index < lines.length; index++) {
+            // Periodically check for abort and per-file time budget so a
+            // pathological (e.g. ReDoS) pattern cannot block indefinitely.
+            if (index % 64 === 0) {
+              if (options.signal?.aborted) {
+                break;
+              }
+              if (Date.now() - fileStartTime > JS_GREP_PER_FILE_TIMEOUT_MS) {
+                debugLogger.debug(
+                  `GrepLogic: per-file timeout reached for ${fileAbsolutePath}, skipping remainder.`,
+                );
+                break;
+              }
+            }
+            const line = lines[index];
             if (regex.test(line)) {
               allMatches.push({
                 filePath:
@@ -526,7 +580,7 @@ class GrepToolInvocation extends BaseToolInvocation<
                 line,
               });
             }
-          });
+          }
         } catch (readError: unknown) {
           // Ignore errors like permission denied or file gone during read
           if (!isNodeError(readError) || readError.code !== 'ENOENT') {
@@ -607,6 +661,11 @@ export class GrepTool extends BaseDeclarativeTool<GrepToolParams, ToolResult> {
       new RegExp(params.pattern);
     } catch (error) {
       return `Invalid regular expression pattern: ${params.pattern}. Error: ${getErrorMessage(error)}`;
+    }
+
+    // Reject patterns likely to cause catastrophic backtracking (ReDoS).
+    if (isPotentiallyReDoS(params.pattern)) {
+      return `Regular expression pattern is potentially unsafe (risk of catastrophic backtracking): ${params.pattern}. Use a simpler pattern or possessive/atomic groups.`;
     }
 
     // Only validate path if one is provided
