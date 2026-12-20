@@ -766,6 +766,18 @@ export class SubagentManager {
       return `<session:${name}>`;
     }
 
+    // Defense-in-depth: reject names that could escape the base directory
+    // via path separators or traversal segments. validateName() already
+    // restricts names to [a-zA-Z0-9_-]+, but this guards direct callers
+    // that bypass validation.
+    if (name.includes(path.sep) || name.includes('/') || name.includes('\\') || name === '..' || name.startsWith('..')) {
+      throw new SubagentError(
+        `Invalid subagent name '${name}': path separators and traversal segments are not allowed.`,
+        SubagentErrorCode.INVALID_CONFIG,
+        name,
+      );
+    }
+
     const baseDir =
       level === 'project'
         ? path.join(
