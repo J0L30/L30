@@ -83,6 +83,7 @@
   },
   "devDependencies": {
     "@qwen-code/qwen-code-test-utils": "file:../test-utils",
+    "@types/archiver": "^6.0.3",
     "@types/diff": "^7.0.2",
     "@types/dotenv": "^6.1.1",
     "@types/fast-levenshtein": "^0.0.4",
@@ -91,6 +92,7 @@
     "@types/prompts": "^2.4.9",
     "@types/tar": "^6.1.13",
     "@types/ws": "^8.5.10",
+    "archiver": "^7.0.1",
     "msw": "^2.3.4",
     "tree-sitter-wasms": "^0.1.13",
     "typescript": "^5.3.3",
